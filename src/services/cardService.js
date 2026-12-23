@@ -26,7 +26,14 @@ const invalidateCardAndBoard = async (cardId, boardId) => {
   }
 }
 
+const MAX_CARDS_PER_COLUMN = 10
+
 const createNew = async (reqBody, userInfor) => {
+  const currentCardCount = await cardModel.countActiveByColumnId?.(reqBody.columnId)
+  if (typeof currentCardCount === 'number' && currentCardCount >= MAX_CARDS_PER_COLUMN) {
+    throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, `Mỗi cột chỉ được tối đa ${MAX_CARDS_PER_COLUMN} thẻ!`)
+  }
+
   const payload = { ...reqBody }
   // Tự thêm người tạo thẻ vào memberIds để thành viên board tạo xong có thể sửa thẻ ngay
   if (userInfor?._id) {
@@ -259,12 +266,24 @@ const archivedCard = async (cardId, userInfor) => {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Card Not Found!')
   }
   const actor = await buildActor(userInfor)
-  await cardModel.appendActivity(cardId, {
-    ...actor,
-    type: 'CARD_ARCHIVED',
-    message: 'Đã lưu trữ thẻ'
-  })
-  await invalidateCardAndBoard(cardId, result.boardId)
+  const tasks = [
+    cardModel.appendActivity(cardId, {
+      ...actor,
+      type: 'CARD_ARCHIVED',
+      message: 'Đã lưu trữ thẻ'
+    }),
+    invalidateCardAndBoard(cardId, result.boardId)
+  ]
+  if (result.columnId) {
+    tasks.push(
+      columnModel.findOneById(result.columnId).then((column) => {
+        if (!column?.cardOrderIds?.length) return null
+        const nextOrderIds = column.cardOrderIds.filter(id => id.toString() !== cardId.toString())
+        return columnModel.updatedColumn(result.columnId, { cardOrderIds: nextOrderIds, updatedAt: Date.now() })
+      })
+    )
+  }
+  await Promise.all(tasks)
   return result
 }
 

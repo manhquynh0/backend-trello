@@ -99,90 +99,76 @@ const updateBoard = async (boardId, reqBody, boardCoverFile) => {
     throw error
   }
 }
-const syncDragDataToMongoDB = async (boardId) => {
-  try {
-    const keyDrag = `drag:${boardId}`
-    const lastDragData = await redisHelper.get(keyDrag)
+const persistMovingCardToMongoDB = async (dragData) => {
+  const {
+    boardId,
+    currentCardId,
+    prevColumnId,
+    prevCardOrderIds,
+    nextColumnId,
+    nextCardOrderIds
+  } = dragData
 
-    if (!lastDragData) return
-    const {
-      currentCardId,
-      prevColumnId,
-      prevCardOrderIds,
-      nextColumnId,
-      nextCardOrderIds
-    } = lastDragData
-    await columnModel.updatedColumn(prevColumnId, {
-      cardOrderIds: prevCardOrderIds
-    })
+  // Chạy song song các lệnh ghi DB độc lập để giảm tối đa độ trễ kéo thả
+  const [, , movedCard] = await Promise.all([
+    columnModel.updatedColumn(prevColumnId, { cardOrderIds: prevCardOrderIds }),
+    columnModel.updatedColumn(nextColumnId, { cardOrderIds: nextCardOrderIds }),
+    cardModel.updatedCard(currentCardId, { columnId: nextColumnId })
+  ])
 
-    await columnModel.updatedColumn(nextColumnId, {
-      cardOrderIds: nextCardOrderIds
-    })
-
-    await cardModel.updatedCard(currentCardId, {
-      columnId: nextColumnId
-    })
-
-    // Ghi nhật ký & chạy Automation Rule #1 khi chuyển sang cột khác
-    if (prevColumnId?.toString() !== nextColumnId?.toString()) {
-      const [prevCol, nextCol] = await Promise.all([
-        columnModel.findOneById(prevColumnId),
-        columnModel.findOneById(nextColumnId)
-      ])
-      await cardModel.appendActivity(currentCardId, {
+  let automationResult = { applied: false }
+  if (prevColumnId?.toString() !== nextColumnId?.toString()) {
+    const [prevCol, nextCol] = await Promise.all([
+      columnModel.findOneById(prevColumnId),
+      columnModel.findOneById(nextColumnId)
+    ])
+    const [, autoRes] = await Promise.all([
+      cardModel.appendActivity(currentCardId, {
         type: 'CARD_MOVED_COLUMN',
         message: `Đã chuyển thẻ từ cột "${prevCol?.title || ''}" sang "${nextCol?.title || ''}"`,
-        userDisplayName: lastDragData?.actorName || 'Thành viên'
+        userDisplayName: dragData?.actorName || 'Thành viên'
+      }),
+      automationService.onCardMovedToColumn(boardId, currentCardId, nextColumnId, {
+        card: movedCard,
+        nextCol
       })
-      await automationService.onCardMovedToColumn(boardId, currentCardId, nextColumnId)
-    }
-
-    await redisHelper.del(`card:${currentCardId}`)
-    await redisHelper.del(`board:${boardId}`)
-    await redisHelper.del(keyDrag)
-    return {
-      updateResult: 'Successfully'
-    }
-  } catch (error) {
-    throw error
+    ])
+    automationResult = autoRes || { applied: false }
   }
 
+  await Promise.all([
+    redisHelper.del(`card:${currentCardId}`),
+    redisHelper.del(`board:${boardId}`),
+    redisHelper.del(`drag:${boardId}`)
+  ])
+
+  const latestCard = automationResult.card || movedCard || await cardModel.findOneById(currentCardId)
+  return {
+    updateResult: 'Successfully',
+    automation: automationResult.applied ? { applied: true, ruleName: automationResult.rule?.name || '' } : { applied: false },
+    card: latestCard || null
+  }
 }
+
 const movingCard = async (reqBody) => {
   // eslint-disable-next-line no-useless-catch
   try {
-    const {
-      boardId
-    } = reqBody
-
-    const keyDrag = `drag:${boardId}`
-    // Lưu giá trị kéo thả vào redis
-    await redisHelper.set(keyDrag, reqBody, 60)
-
-    const keyBoard = `board:${boardId}`
-
-    // Xóa dữ liệu cacheBoard cũ
-    await redisHelper.del(keyBoard)
-    // Xử lý debounce
-    // Nếu trong vòng 0.5s có hành động kéo thả mới thì xóa hẹn giờ cũ ( set về 0)
+    const { boardId, prevColumnId, nextColumnId } = reqBody
+    // Chặn vượt giới hạn 10 thẻ/cột khi chuyển sang cột khác
+    if (prevColumnId?.toString() !== nextColumnId?.toString()) {
+      const targetCount = await cardModel.countActiveByColumnId?.(nextColumnId)
+      if (typeof targetCount === 'number' && targetCount >= 10) {
+        throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Cột đích đã đạt tối đa 10 thẻ!')
+      }
+    }
+    // Hủy timer cũ nếu còn sót lại
     if (dragTimers.has(boardId)) {
       clearTimeout(dragTimers.get(boardId))
+      dragTimers.delete(boardId)
     }
 
-    // Đặt hẹn giờ
-
-    const time = setTimeout(() => {
-      syncDragDataToMongoDB(boardId),
-        // Xóa khỏi thông tin khỏi Map
-        dragTimers.delete(boardId)
-
-    }, 500)
-
-    // Lưu thông tin vào Map
-    dragTimers.set(boardId, time)
-    return { updateResult: 'Successfully' }
-
+    // Lưu trực tiếp vào DB & thực thi tự động hóa đồng bộ để FE nhận kết quả thật ngay lập tức
+    return await persistMovingCardToMongoDB(reqBody)
   } catch (error) {
     throw error
   }
