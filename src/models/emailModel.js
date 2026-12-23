@@ -13,7 +13,8 @@ const EMAIL_COLLECTION_NAME = 'emails'
 
 export const EMAIL_TYPES = {
   VERIFICATION: 'VERIFICATION',
-  FORGOT_PASSWORD: 'FORGOT_PASSWORD'
+  FORGOT_PASSWORD: 'FORGOT_PASSWORD',
+  DUE_DATE_REMINDER: 'DUE_DATE_REMINDER'
 }
 
 export const EMAIL_STATUS = {
@@ -25,7 +26,7 @@ const EMAIL_COLLECTION_SCHEMA = Joi.object({
   to: Joi.string().required().pattern(EMAIL_RULE).message(EMAIL_RULE_MESSAGE),
   userId: Joi.string().pattern(OBJECT_ID_RULE).message(OBJECT_ID_RULE_MESSAGE).allow(null).default(null),
   subject: Joi.string().required().trim().strict(),
-  type: Joi.string().valid(EMAIL_TYPES.VERIFICATION, EMAIL_TYPES.FORGOT_PASSWORD).required(),
+  type: Joi.string().valid(EMAIL_TYPES.VERIFICATION, EMAIL_TYPES.FORGOT_PASSWORD, EMAIL_TYPES.DUE_DATE_REMINDER).required(),
   status: Joi.string().valid(EMAIL_STATUS.SENT, EMAIL_STATUS.FAILED).default(EMAIL_STATUS.SENT),
   errorMessage: Joi.string().allow(null, '').default(null),
   createdAt: Joi.date().timestamp('javascript').default(() => Date.now()),
@@ -156,6 +157,31 @@ const buildForgotPasswordEmail = (user, newPassword) => {
   return { subject, html }
 }
 
+const buildDueDateReminderEmail = (user, card, milestone) => {
+  const isOverdue = milestone === 'overdue'
+  const dueStr = card?.dueDate ? new Date(card.dueDate).toLocaleString('vi-VN') : ''
+  const subject = isOverdue
+    ? `[Qllo] Thẻ "${card.title}" đã quá hạn`
+    : `[Qllo] Thẻ "${card.title}" sắp đến hạn trong 24 giờ`
+  const heading = isOverdue ? 'Thẻ công việc đã quá hạn' : 'Nhắc hạn công việc sắp tới'
+  const boardUrl = `${WEBSITE_DOMAIN}/boards/${card.boardId}`
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #141413;">
+      <h2 style="margin-bottom: 8px;">${heading}</h2>
+      <p>Xin chào <strong>${user.displayName || user.userName || user.email}</strong>,</p>
+      <p>Thẻ <strong>${card.title}</strong> ${isOverdue ? 'đã quá hạn' : 'sắp đến hạn'} vào lúc <strong>${dueStr}</strong>.</p>
+      <p style="margin-top: 20px;">
+        <a href="${boardUrl}" style="background:#141413;color:#ffffff;padding:10px 18px;border-radius:999px;text-decoration:none;display:inline-block;">
+          Mở bảng công việc
+        </a>
+      </p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 24px;" />
+      <p style="font-size: 12px; color: #888;">Qllo &copy; 2026</p>
+    </div>
+  `
+  return { subject, html }
+}
+
 export const emailModel = {
   EMAIL_COLLECTION_NAME,
   EMAIL_COLLECTION_SCHEMA,
@@ -166,5 +192,6 @@ export const emailModel = {
   findOneById,
   findByEmail,
   buildVerificationEmail,
-  buildForgotPasswordEmail
+  buildForgotPasswordEmail,
+  buildDueDateReminderEmail
 }

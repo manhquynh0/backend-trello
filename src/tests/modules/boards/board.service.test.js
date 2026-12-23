@@ -23,13 +23,21 @@ jest.mock('~/models/boardModel', () => ({
 
 jest.mock('~/models/columnModel', () => ({
   columnModel: {
+    findOneById: jest.fn(),
     updatedColumn: jest.fn()
   }
 }))
 
 jest.mock('~/models/cardModel', () => ({
   cardModel: {
-    updatedCard: jest.fn()
+    updatedCard: jest.fn(),
+    appendActivity: jest.fn()
+  }
+}))
+
+jest.mock('~/services/automationService', () => ({
+  automationService: {
+    onCardMovedToColumn: jest.fn()
   }
 }))
 

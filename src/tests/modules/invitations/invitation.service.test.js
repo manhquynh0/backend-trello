@@ -141,8 +141,24 @@ describe('invitationService', () => {
       })
     })
 
+    it('should throw 403 FORBIDDEN when another user tries to update someone else invitation', async () => {
+      const otherInviteeId = new ObjectId().toString()
+      invitationModel.findOneById.mockResolvedValue({
+        inviteeId: otherInviteeId,
+        boardInvitation: { boardId, status: BOARD_INVITATION_STATUS.PENDING }
+      })
+
+      await expect(
+        invitationService.update(userId, invitationId, BOARD_INVITATION_STATUS.ACCEPTED)
+      ).rejects.toMatchObject({
+        statusCode: StatusCodes.FORBIDDEN,
+        message: 'Bạn không có quyền phản hồi lời mời này!'
+      })
+    })
+
     it('should throw 404 if board not found', async () => {
       invitationModel.findOneById.mockResolvedValue({
+        inviteeId: userId,
         boardInvitation: { boardId }
       })
       boardModel.findOneById.mockResolvedValue(null)
@@ -157,6 +173,7 @@ describe('invitationService', () => {
 
     it('should throw 406 NOT_ACCEPTABLE if user is already a member/owner', async () => {
       invitationModel.findOneById.mockResolvedValue({
+        inviteeId: userId,
         boardInvitation: { boardId }
       })
       boardModel.findOneById.mockResolvedValue({
@@ -175,6 +192,7 @@ describe('invitationService', () => {
 
     it('should accept invitation, push member into board, and clear redis cache', async () => {
       invitationModel.findOneById.mockResolvedValue({
+        inviteeId: userId,
         boardInvitation: { boardId, status: BOARD_INVITATION_STATUS.PENDING }
       })
       boardModel.findOneById.mockResolvedValue({
@@ -199,6 +217,7 @@ describe('invitationService', () => {
 
     it('should update invitation when status is REJECTED without pushing member', async () => {
       invitationModel.findOneById.mockResolvedValue({
+        inviteeId: userId,
         boardInvitation: { boardId, status: BOARD_INVITATION_STATUS.PENDING }
       })
       boardModel.findOneById.mockResolvedValue({

@@ -103,20 +103,73 @@ describe('rabcMiddleware > verifyPermission', () => {
     expect(next).toHaveBeenCalledWith()
   })
 
-  it('should allow MEMBER to join/leave card with incomingMemberInfo special branch', async () => {
-    req.params = { id: boardId }
-    req.baseUrl = '/v1/boards'
-    req.body = { incomingMemberInfo: { userId, action: 'JOIN' } }
+  it('should allow MEMBER to join/leave card with incomingMemberInfo on PUT /v1/cards/:id', async () => {
+    req.method = 'PUT'
+    req.params = { id: cardId }
+    req.baseUrl = '/v1/cards'
+    req.body = { incomingMemberInfo: { userId, action: 'ADD' } }
+    cardModel.findOneById.mockResolvedValue({
+      _id: new ObjectId(cardId),
+      boardId: new ObjectId(boardId),
+      memberIds: []
+    })
     boardModel.findOneById.mockResolvedValue({
       _id: new ObjectId(boardId),
       ownerIds: [new ObjectId()],
       memberIds: [new ObjectId(userId)]
     })
 
-    const middleware = verifyPermission([permission.DELETE_BOARD]) // Requires DELETE_BOARD which member lacks
+    const middleware = verifyPermission([permission.UPDATE_CARD])
     await middleware(req, res, next)
 
-    // Should pass through because incomingMemberInfo branch allows it
+    expect(next).toHaveBeenCalledWith()
+  })
+
+  it('should block MEMBER from bypassing DELETE_BOARD via incomingMemberInfo on /v1/boards', async () => {
+    req.method = 'DELETE'
+    req.params = { id: boardId }
+    req.baseUrl = '/v1/boards'
+    req.body = { incomingMemberInfo: { userId, action: 'ADD' } }
+    boardModel.findOneById.mockResolvedValue({
+      _id: new ObjectId(boardId),
+      ownerIds: [new ObjectId()],
+      memberIds: [new ObjectId(userId)]
+    })
+
+    const middleware = verifyPermission([permission.DELETE_BOARD])
+    await middleware(req, res, next)
+
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(next.mock.calls[0][0].statusCode).toBe(StatusCodes.FORBIDDEN)
+  })
+
+  it('should allow MEMBER to reorder columns (columnOrderIds) and cards within column (cardOrderIds)', async () => {
+    req.method = 'PUT'
+    req.params = { id: boardId }
+    req.baseUrl = '/v1/boards'
+    req.body = { columnOrderIds: [new ObjectId().toString()] }
+    boardModel.findOneById.mockResolvedValue({
+      _id: new ObjectId(boardId),
+      ownerIds: [new ObjectId()],
+      memberIds: [new ObjectId(userId)]
+    })
+
+    const moveColMiddleware = verifyPermission([permission.UPDATE_BOARD])
+    await moveColMiddleware(req, res, next)
+    expect(next).toHaveBeenCalledWith()
+
+    next.mockClear()
+    req.method = 'PUT'
+    req.params = { id: columnId }
+    req.baseUrl = '/v1/columns'
+    req.body = { cardOrderIds: [cardId] }
+    columnModel.findOneById.mockResolvedValue({
+      _id: new ObjectId(columnId),
+      boardId: new ObjectId(boardId)
+    })
+
+    const moveCardMiddleware = verifyPermission([permission.UPDATE_COLUMN])
+    await moveCardMiddleware(req, res, next)
     expect(next).toHaveBeenCalledWith()
   })
 

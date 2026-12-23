@@ -70,6 +70,22 @@ const CARD_COLLECTION_SCHEMA = Joi.object({
   description: Joi.string().optional(),
   startDate: Joi.date().timestamp('javascript').default(null),
   dueDate: Joi.date().timestamp('javascript').default(null),
+  isComplete: Joi.boolean().default(false),
+  activities: Joi.array().items({
+    _id: Joi.string(),
+    type: Joi.string().required(),
+    message: Joi.string().required(),
+    userId: Joi.string().allow(null).default(null),
+    userDisplayName: Joi.string().allow(null, '').default('Hệ thống'),
+    userAvatar: Joi.string().allow(null, '').default(null),
+    meta: Joi.object().optional(),
+    createdAt: Joi.date().timestamp('javascript').default(Date.now)
+  }).default([]),
+  remindersSent: Joi.object({
+    dueDateSnapshot: Joi.number().allow(null).default(null),
+    before24h: Joi.number().allow(null).default(null),
+    overdue: Joi.number().allow(null).default(null)
+  }).default({ dueDateSnapshot: null, before24h: null, overdue: null }),
   createdAt: Joi.date().timestamp('javascript').default(Date.now),
   updatedAt: Joi.date().timestamp('javascript').default(null),
   _destroy: Joi.boolean().default(false)
@@ -292,6 +308,162 @@ const createdChecklistItem = async (cardId, checklistId, checklistItemData) => {
     throw new Error(error)
   }
 }
+
+const sameId = (a, b) => a?.toString() === b?.toString()
+
+const updatedChecklist = async (cardId, checklistId, updateData) => {
+  const card = await findOneById(cardId)
+  if (!card) return null
+  let found = false
+  const nextList = (card.checkList || []).map(list => {
+    if (!sameId(list._id, checklistId)) return list
+    found = true
+    return {
+      ...list,
+      ...(updateData.name !== undefined ? { name: updateData.name } : {}),
+      ...(updateData.isSuccess !== undefined ? { isSuccess: updateData.isSuccess } : {})
+    }
+  })
+  if (!found) return null
+  return await updatedCard(cardId, { checkList: nextList, updatedAt: Date.now() })
+}
+
+const deletedChecklist = async (cardId, checklistId) => {
+  const card = await findOneById(cardId)
+  if (!card) return null
+  const prevLen = (card.checkList || []).length
+  const nextList = (card.checkList || []).filter(list => !sameId(list._id, checklistId))
+  if (nextList.length === prevLen) return null
+  return await updatedCard(cardId, { checkList: nextList, updatedAt: Date.now() })
+}
+
+const updatedChecklistItem = async (cardId, checklistId, itemId, updateData) => {
+  const card = await findOneById(cardId)
+  if (!card) return null
+  let foundList = false
+  let foundItem = false
+  const nextList = (card.checkList || []).map(list => {
+    if (!sameId(list._id, checklistId)) return list
+    foundList = true
+    const nextSubItems = (list.subItems || []).map(item => {
+      if (!sameId(item._id, itemId)) return item
+      foundItem = true
+      return {
+        ...item,
+        ...(updateData.name !== undefined ? { name: updateData.name } : {}),
+        ...(updateData.isSuccess !== undefined ? { isSuccess: updateData.isSuccess } : {})
+      }
+    })
+    const isListSuccess = nextSubItems.length > 0 && nextSubItems.every(i => i.isSuccess === true)
+    return {
+      ...list,
+      subItems: nextSubItems,
+      isSuccess: isListSuccess
+    }
+  })
+  if (!foundList || !foundItem) return null
+  return await updatedCard(cardId, { checkList: nextList, updatedAt: Date.now() })
+}
+
+const deletedChecklistItem = async (cardId, checklistId, itemId) => {
+  const card = await findOneById(cardId)
+  if (!card) return null
+  let foundList = false
+  let foundItem = false
+  const nextList = (card.checkList || []).map(list => {
+    if (!sameId(list._id, checklistId)) return list
+    foundList = true
+    const nextSubItems = (list.subItems || []).filter(item => {
+      if (sameId(item._id, itemId)) {
+        foundItem = true
+        return false
+      }
+      return true
+    })
+    const isListSuccess = nextSubItems.length > 0 && nextSubItems.every(i => i.isSuccess === true)
+    return { ...list, subItems: nextSubItems, isSuccess: isListSuccess }
+  })
+  if (!foundList || !foundItem) return null
+  return await updatedCard(cardId, { checkList: nextList, updatedAt: Date.now() })
+}
+
+const appendActivity = async (cardId, activityData) => {
+  try {
+    const entry = {
+      _id: new ObjectId().toString(),
+      type: activityData.type,
+      message: activityData.message,
+      userId: activityData.userId ? activityData.userId.toString() : null,
+      userDisplayName: activityData.userDisplayName || 'Hệ thống',
+      userAvatar: activityData.userAvatar || null,
+      meta: activityData.meta || {},
+      createdAt: Date.now()
+    }
+    return await GET_DB().collection(CARD_COLLECTION_NAME).findOneAndUpdate(
+      { _id: new ObjectId(cardId) },
+      {
+        $push: {
+          activities: {
+            $each: [entry],
+            $position: 0,
+            $slice: 100
+          }
+        }
+      },
+      { returnDocument: 'after' }
+    )
+  } catch (error) {
+    throw new Error(error)
+  }
+}
+
+const findCardsNeedingReminder = async (now, windowMs) => {
+  return await GET_DB().collection(CARD_COLLECTION_NAME).find({
+    _destroy: false,
+    isComplete: { $ne: true },
+    $or: [
+      { dueDate: { $type: 'number', $lte: now + windowMs } },
+      { dueDate: { $type: 'string', $ne: '' } }
+    ]
+  }).toArray()
+}
+
+const markReminderSent = async (cardId, dueDateSnapshot, milestoneField, sentAt) => {
+  const fieldKey = `remindersSent.${milestoneField}`
+  // Nếu dueDate đã đổi so với snapshot cũ -> reset mốc gửi rồi đánh dấu mốc mới nguyên tử
+  const existing = await findOneById(cardId)
+  if (!existing) return null
+  const currentSnap = existing.remindersSent?.dueDateSnapshot ?? null
+  if (currentSnap !== dueDateSnapshot) {
+    return await GET_DB().collection(CARD_COLLECTION_NAME).findOneAndUpdate(
+      {
+        _id: new ObjectId(cardId),
+        'remindersSent.dueDateSnapshot': currentSnap
+      },
+      {
+        $set: {
+          remindersSent: {
+            dueDateSnapshot,
+            before24h: milestoneField === 'before24h' ? sentAt : null,
+            overdue: milestoneField === 'overdue' ? sentAt : null
+          }
+        }
+      },
+      { returnDocument: 'after' }
+    )
+  }
+
+  return await GET_DB().collection(CARD_COLLECTION_NAME).findOneAndUpdate(
+    {
+      _id: new ObjectId(cardId),
+      'remindersSent.dueDateSnapshot': dueDateSnapshot,
+      [fieldKey]: null
+    },
+    { $set: { [fieldKey]: sentAt } },
+    { returnDocument: 'after' }
+  )
+}
+
 export const cardModel = {
   createNew,
   findOneById,
@@ -305,5 +477,12 @@ export const cardModel = {
   deleteAttachment,
   archivedCard,
   createdChecklist,
-  createdChecklistItem
+  createdChecklistItem,
+  updatedChecklist,
+  deletedChecklist,
+  updatedChecklistItem,
+  deletedChecklistItem,
+  appendActivity,
+  findCardsNeedingReminder,
+  markReminderSent
 }

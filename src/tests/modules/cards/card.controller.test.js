@@ -39,7 +39,7 @@ describe('cardController', () => {
 
       await cardController.createdNew(req, res, next)
 
-      expect(cardService.createNew).toHaveBeenCalledWith(req.body)
+      expect(cardService.createNew).toHaveBeenCalledWith(req.body, userInfor)
       expect(res.status).toHaveBeenCalledWith(StatusCodes.CREATED)
       expect(res.json).toHaveBeenCalledWith(fakeCard)
     })
@@ -108,7 +108,7 @@ describe('cardController', () => {
 
       await cardController.deleteAttachment(req, res, next)
 
-      expect(cardService.deleteAttachment).toHaveBeenCalledWith('c1', 'att1')
+      expect(cardService.deleteAttachment).toHaveBeenCalledWith('c1', 'att1', userInfor)
       expect(res.status).toHaveBeenCalledWith(StatusCodes.OK)
     })
 
@@ -147,7 +147,7 @@ describe('cardController', () => {
 
       await cardController.archivedCard(req, res, next)
 
-      expect(cardService.archivedCard).toHaveBeenCalledWith('c1')
+      expect(cardService.archivedCard).toHaveBeenCalledWith('c1', userInfor)
       expect(res.status).toHaveBeenCalledWith(StatusCodes.OK)
     })
 
@@ -167,7 +167,7 @@ describe('cardController', () => {
 
       await cardController.createdChecklist(req, res, next)
 
-      expect(cardService.createdChecklist).toHaveBeenCalledWith('c1', req.body)
+      expect(cardService.createdChecklist).toHaveBeenCalledWith('c1', req.body, userInfor)
       expect(res.status).toHaveBeenCalledWith(StatusCodes.CREATED)
     })
 
@@ -178,7 +178,7 @@ describe('cardController', () => {
 
       await cardController.createdChecklistItem(req, res, next)
 
-      expect(cardService.createdChecklistItem).toHaveBeenCalledWith('c1', 'chk1', req.body)
+      expect(cardService.createdChecklistItem).toHaveBeenCalledWith('c1', 'chk1', req.body, userInfor)
       expect(res.status).toHaveBeenCalledWith(StatusCodes.CREATED)
     })
 

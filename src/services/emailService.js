@@ -60,7 +60,33 @@ const sendForgotPasswordEmail = async (user, newPassword) => {
   }
 }
 
+const sendDueDateReminderEmail = async (user, card, milestone) => {
+  const { subject, html } = emailModel.buildDueDateReminderEmail(user, card, milestone)
+  try {
+    const result = await BrevoProvider.sendEmail(user, subject, html)
+    await emailModel.createNew({
+      to: user.email,
+      userId: user._id,
+      subject,
+      type: EMAIL_TYPES.DUE_DATE_REMINDER,
+      status: EMAIL_STATUS.SENT
+    })
+    return result
+  } catch (error) {
+    await emailModel.createNew({
+      to: user.email,
+      userId: user._id,
+      subject,
+      type: EMAIL_TYPES.DUE_DATE_REMINDER,
+      status: EMAIL_STATUS.FAILED,
+      errorMessage: error.message
+    }).catch(() => {})
+    throw error
+  }
+}
+
 export const emailService = {
   sendVerificationEmail,
-  sendForgotPasswordEmail
+  sendForgotPasswordEmail,
+  sendDueDateReminderEmail
 }

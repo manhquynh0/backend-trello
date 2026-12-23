@@ -15,31 +15,95 @@ import {
 } from '~/middlewares/multerUpLoadMiddleware'
 import { verifyPermission } from '~/middlewares/rabcMiddleware'
 import { permission } from '~/config/rabcConfig'
+
 const Router = express.Router()
+
 Router.route('/')
-  .post(authMiddleware.isAuthorized, cardValidations.createdNew, cardController.createdNew)
+  .post(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.CREATE_CARD]),
+    cardValidations.createdNew,
+    cardController.createdNew
+  )
+
 Router.route('/:id')
-  .get(authMiddleware.isAuthorized, cardController.getDetails)
-  .put(authMiddleware.isAuthorized,
+  .get(authMiddleware.isAuthorized, verifyPermission([permission.VIEW_CARD]), cardController.getDetails)
+  .put(
+    authMiddleware.isAuthorized,
     verifyPermission([permission.UPDATE_CARD]),
     multerUploadMiddleware.upload.fields([{ name: 'cardCover', maxCount: 1 }, { name: 'attachments', maxCount: 10 }]),
     cardValidations.updated,
-    cardController.updated)
-  .patch(authMiddleware.isAuthorized, cardController.archivedCard)
-Router.route('/:id/attachments')
-  .post(authMiddleware.isAuthorized, cardValidations.createdAttachment, cardController.createdAttachment)
-Router.route('/:cardId/attachments/:publicId(*)')
-  .delete(authMiddleware.isAuthorized, cardController.deleteAttachment)
-Router.route('/:id/labels')
-  .get(authMiddleware.isAuthorized, labelController.getLabels)
-  .post(authMiddleware.isAuthorized, labelValidations.createNew, labelController.createNew)
-Router.route('/:id/labels/:labelId')
-  .put(authMiddleware.isAuthorized, labelValidations.updateLabel, labelController.updateLabel)
-  .delete(authMiddleware.isAuthorized, labelController.deleteLabel)
-Router.route('/:id/checklist')
-  .post(authMiddleware.isAuthorized, cardValidations.createdChecklist, cardController.createdChecklist)
-Router.route('/:id/checklist/:checklistId')
-  .post(authMiddleware.isAuthorized, cardValidations.createdChecklistItem, cardController.createdChecklistItem)
+    cardController.updated
+  )
+  .patch(authMiddleware.isAuthorized, verifyPermission([permission.UPDATE_CARD]), cardController.archivedCard)
 
+Router.route('/:id/attachments')
+  .post(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardValidations.createdAttachment,
+    cardController.createdAttachment
+  )
+
+Router.route('/:cardId/attachments/:publicId(*)')
+  .delete(authMiddleware.isAuthorized, verifyPermission([permission.UPDATE_CARD]), cardController.deleteAttachment)
+
+Router.route('/:id/labels')
+  .get(authMiddleware.isAuthorized, verifyPermission([permission.VIEW_CARD]), labelController.getLabels)
+  .post(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    labelValidations.createNew,
+    labelController.createNew
+  )
+
+Router.route('/:id/labels/:labelId')
+  .put(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    labelValidations.updateLabel,
+    labelController.updateLabel
+  )
+  .delete(authMiddleware.isAuthorized, verifyPermission([permission.UPDATE_CARD]), labelController.deleteLabel)
+
+Router.route('/:id/checklist')
+  .post(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardValidations.createdChecklist,
+    cardController.createdChecklist
+  )
+
+Router.route('/:id/checklist/:checklistId')
+  .post(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardValidations.createdChecklistItem,
+    cardController.createdChecklistItem
+  )
+  .put(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardValidations.updatedChecklist,
+    cardController.updatedChecklist
+  )
+  .delete(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardController.deletedChecklist
+  )
+
+Router.route('/:id/checklist/:checklistId/items/:itemId')
+  .put(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardValidations.updatedChecklistItem,
+    cardController.updatedChecklistItem
+  )
+  .delete(
+    authMiddleware.isAuthorized,
+    verifyPermission([permission.UPDATE_CARD]),
+    cardController.deletedChecklistItem
+  )
 
 export default Router

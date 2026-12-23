@@ -22,10 +22,9 @@ import {
   DEFAULT_ITEM_PERPAGE,
   DEFAULT_PAGE
 } from '~/utils/constants'
-import {
-  redisHelper
-} from '~/helpers/redisHelper'
+import { redisHelper } from '~/helpers/redisHelper'
 import { CloudinaryProvider } from '~/providers/CloudinaryProvider'
+import { automationService } from '~/services/automationService'
 const dragTimers = new Map()
 const createNew = async (userId, reqBody) => {
   // eslint-disable-next-line no-useless-catch
@@ -125,6 +124,22 @@ const syncDragDataToMongoDB = async (boardId) => {
       columnId: nextColumnId
     })
 
+    // Ghi nhật ký & chạy Automation Rule #1 khi chuyển sang cột khác
+    if (prevColumnId?.toString() !== nextColumnId?.toString()) {
+      const [prevCol, nextCol] = await Promise.all([
+        columnModel.findOneById(prevColumnId),
+        columnModel.findOneById(nextColumnId)
+      ])
+      await cardModel.appendActivity(currentCardId, {
+        type: 'CARD_MOVED_COLUMN',
+        message: `Đã chuyển thẻ từ cột "${prevCol?.title || ''}" sang "${nextCol?.title || ''}"`,
+        userDisplayName: lastDragData?.actorName || 'Thành viên'
+      })
+      await automationService.onCardMovedToColumn(boardId, currentCardId, nextColumnId)
+    }
+
+    await redisHelper.del(`card:${currentCardId}`)
+    await redisHelper.del(`board:${boardId}`)
     await redisHelper.del(keyDrag)
     return {
       updateResult: 'Successfully'

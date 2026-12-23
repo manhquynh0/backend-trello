@@ -80,6 +80,10 @@ const update = async (userId, invitationId, status) => {
     if (!getinvitation) {
       throw new ApiError(StatusCodes.NOT_FOUND, 'Invitation not Found!!!')
     }
+    // Chỉ đúng người được mời mới có quyền chấp nhận / từ chối lời mời
+    if (getinvitation.inviteeId?.toString() !== userId?.toString()) {
+      throw new ApiError(StatusCodes.FORBIDDEN, 'Bạn không có quyền phản hồi lời mời này!')
+    }
     // lấy thông tin của board từ getinvitation
     const boardId = getinvitation.boardInvitation.boardId
     const getBoard = await boardModel.findOneById(boardId)
