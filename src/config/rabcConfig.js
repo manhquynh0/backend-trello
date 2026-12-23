@@ -7,6 +7,8 @@ export const roles = {
 }
 // Định nghĩa các quyền của user
 export const permission = {
+  VIEW_BOARD: 'view_board',
+  VIEW_CARD: 'view_card',
   UPDATE_BOARD: 'update_board',
   ARCHIVE_BOARD: 'archive_board',
   RESTORE_BOARD: 'restore_board',
@@ -20,23 +22,30 @@ export const permission = {
   MOVE_CARD: 'move_card',
   INVITE_MEMBER_TO_BOARD: 'invite_member_to_board'
 }
-// Định nghĩa quyền theo từng role
+// Quy tắc thống nhất:
+// - Mọi thành viên board đều xem được (board, card, labels, checklist) và tạo được thẻ/cột, kéo thả.
+// - Muốn sửa thẻ / nhãn / checklist / tệp đính kèm / lưu trữ thẻ: phải tham gia thẻ (MEMBER_CARD) HOẶC là chủ board (OWNER).
 export const rolePermission = {
   [roles.OWNER]: Object.values(permission),
   [roles.MEMBER]: [
+    permission.VIEW_BOARD,
+    permission.VIEW_CARD,
+    permission.CREATE_CARD,
     permission.MOVE_COLUMN,
     permission.CREATE_COLUMN,
     permission.MOVE_CARD
   ],
   [roles.MEMBER_CARD]: [
+    permission.VIEW_BOARD,
+    permission.VIEW_CARD,
     permission.UPDATE_CARD,
     permission.MOVE_CARD
   ]
 }
 // MEMBER_CARD kế thừa tất cả các quyền của MEMBER (Member Board)
 // OWNER kế thừa tất cả các quyền của MEMBER
-export const ROLE_HIERARCHY = { // HỆ THỐNG PHÂN CẤP VAI TRÒ
-  [roles.MEMBER_CARD]: [roles.MEMBER] // Member Card tự động kế thừa Member Board
+export const ROLE_HIERARCHY = {
+  [roles.MEMBER_CARD]: [roles.MEMBER]
 }
 
 // 3. MỨC 3: Hàm lấy tất cả Roles kế thừa (Đệ quy)
@@ -61,5 +70,3 @@ export const getAggregatedPermissions = (userRoles = []) => {
   })
   return Array.from(permissions)
 }
-
-

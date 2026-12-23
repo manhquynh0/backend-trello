@@ -11,6 +11,7 @@ const createdNew = async (req, res, next) => {
     columnId: Joi.string().required().pattern(OBJECT_ID_RULE).message(OBJECT_ID_RULE_MESSAGE),
     title: Joi.string().required().min(3).max(50).trim().strict(),
     description: Joi.string().optional(),
+    isComplete: Joi.boolean().default(false),
     createdAt: Joi.date().timestamp('javascript').default(Date.now),
     updatedAt: Joi.date().timestamp('javascript').default(null),
     _destroy: Joi.boolean().default(false)
@@ -33,6 +34,7 @@ const updated = async (req, res, next) => {
     columnId: Joi.string().pattern(OBJECT_ID_RULE).message(OBJECT_ID_RULE_MESSAGE),
     title: Joi.string().min(3).max(50).trim().strict(),
     description: Joi.string().optional(),
+    isComplete: Joi.boolean(),
     createdAt: Joi.date().timestamp('javascript').default(Date.now),
     updatedAt: Joi.date().timestamp('javascript').default(null),
     _destroy: Joi.boolean().default(false)
@@ -110,6 +112,22 @@ const createdChecklistItem = async (req, res, next) => {
     next(customError)
   }
 }
+const updatedChecklist = async (req, res, next) => {
+  const correctCondition = Joi.object({
+    name: Joi.string().min(3).max(50).trim().strict(),
+    isSuccess: Joi.boolean()
+  }).min(1)
+  try {
+    await correctCondition.validateAsync(req.body, {
+      abortEarly: false
+    })
+    next()
+  } catch (error) {
+    const errorMessage = new Error(error).message
+    const customError = new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, errorMessage)
+    next(customError)
+  }
+}
 const updatedChecklistItem = async (req, res, next) => {
   const correctCondition = Joi.object({
     name: Joi.string().min(3).max(50).trim().strict(),
@@ -132,5 +150,6 @@ export const cardValidations = {
   createdAttachment,
   createdChecklist,
   createdChecklistItem,
+  updatedChecklist,
   updatedChecklistItem
 }
