@@ -15,6 +15,7 @@ import {
 } from '~/middlewares/multerUpLoadMiddleware'
 import { automationController } from '~/controllers/automationController'
 import { automationValidations } from '~/validations/automationValidations'
+import { cardController } from '~/controllers/cardController'
 const Router = express.Router()
 Router.route('/')
   .get(authMiddleware.isAuthorized, boardController.getBoards)
@@ -32,6 +33,9 @@ Router.route('/:id/cards')
 
 Router.route('/:id/undodelete')
   .patch(authMiddleware.isAuthorized, verifyPermission([permission.RESTORE_BOARD]), boardController.undoBoard)
+
+Router.route('/:id/archived-cards')
+  .get(authMiddleware.isAuthorized, verifyPermission([permission.VIEW_BOARD]), cardController.getArchivedByBoard)
 
 Router.route('/:id/automations')
   .get(authMiddleware.isAuthorized, verifyPermission([permission.VIEW_BOARD]), automationController.getByBoard)

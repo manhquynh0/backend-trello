@@ -65,6 +65,42 @@ const archivedCard = async (req, res, next) => {
   }
 }
 
+const getArchivedByBoard = async (req, res, next) => {
+  try {
+    const cards = await cardService.getArchivedByBoard(req.params.id)
+    res.status(StatusCodes.OK).json(cards)
+  } catch (error) {
+    next(error)
+  }
+}
+
+const restoreCard = async (req, res, next) => {
+  try {
+    const card = await cardService.restoreCard(req.params.id, req.jwtDecoded)
+    res.status(StatusCodes.OK).json(card)
+  } catch (error) {
+    next(error)
+  }
+}
+
+const deleteCardPermanently = async (req, res, next) => {
+  try {
+    const result = await cardService.deleteCardPermanently(req.params.id)
+    res.status(StatusCodes.OK).json(result)
+  } catch (error) {
+    next(error)
+  }
+}
+
+const getMyCalendarCards = async (req, res, next) => {
+  try {
+    const cards = await cardService.getMyCalendarCards(req.jwtDecoded._id)
+    res.status(StatusCodes.OK).json(cards)
+  } catch (error) {
+    next(error)
+  }
+}
+
 const createdChecklist = async (req, res, next) => {
   try {
     const cardId = req.params.id
@@ -127,6 +163,10 @@ export const cardController = {
   deleteAttachment,
   createdAttachment,
   archivedCard,
+  getArchivedByBoard,
+  restoreCard,
+  deleteCardPermanently,
+  getMyCalendarCards,
   createdChecklist,
   updatedChecklist,
   deletedChecklist,

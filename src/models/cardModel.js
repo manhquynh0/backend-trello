@@ -71,6 +71,16 @@ const CARD_COLLECTION_SCHEMA = Joi.object({
   startDate: Joi.date().timestamp('javascript').default(null),
   dueDate: Joi.date().timestamp('javascript').default(null),
   isComplete: Joi.boolean().default(false),
+  priority: Joi.string().valid('P0', 'P1', 'P2', 'P3').allow(null).default(null),
+  estimatedHours: Joi.number().min(0).max(9999).allow(null).default(null),
+  customFields: Joi.array().items(
+    Joi.object({
+      _id: Joi.string().required(),
+      name: Joi.string().required().min(1).max(60).trim(),
+      type: Joi.string().valid('text', 'number', 'checkbox', 'date', 'url').default('text'),
+      value: Joi.any().allow(null)
+    })
+  ).default([]),
   activities: Joi.array().items({
     _id: Joi.string(),
     type: Joi.string().required(),
@@ -265,7 +275,7 @@ const archivedCard = async (cardId) => {
       {
         _id: new ObjectId(cardId)
       },
-      { $set: { _destroy: true } },
+      { $set: { _destroy: true, updatedAt: Date.now() } },
       { returnDocument: 'after' }
     )
     return result || null
@@ -477,10 +487,89 @@ const countActiveByColumnId = async (columnId) => {
   })
 }
 
+const findArchivedByBoardId = async (boardId) => {
+  if (!boardId || !ObjectId.isValid(boardId.toString())) return []
+  return await GET_DB()
+    .collection(CARD_COLLECTION_NAME)
+    .find({
+      boardId: new ObjectId(boardId.toString()),
+      _destroy: true
+    })
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .toArray()
+}
+
+const restoreCard = async (cardId) => {
+  return await GET_DB().collection(CARD_COLLECTION_NAME).findOneAndUpdate(
+    { _id: new ObjectId(cardId), _destroy: true },
+    { $set: { _destroy: false, updatedAt: Date.now() } },
+    { returnDocument: 'after' }
+  )
+}
+
+const deleteCardPermanently = async (cardId) => {
+  return await GET_DB().collection(CARD_COLLECTION_NAME).deleteOne({
+    _id: new ObjectId(cardId),
+    _destroy: true
+  })
+}
+
+const findMyCardsByUserId = async (userId) => {
+  if (!userId || !ObjectId.isValid(userId.toString())) return []
+  const uid = new ObjectId(userId.toString())
+  return await GET_DB().collection(CARD_COLLECTION_NAME).aggregate([
+    {
+      $match: {
+        _destroy: false,
+        memberIds: uid
+      }
+    },
+    {
+      $lookup: {
+        from: 'boards',
+        localField: 'boardId',
+        foreignField: '_id',
+        as: 'boardInfo',
+        pipeline: [
+          {
+            $match: {
+              _destroy: false,
+              $or: [{ ownerIds: uid }, { memberIds: uid }]
+            }
+          },
+          { $project: { _id: 1, title: 1 } }
+        ]
+      }
+    },
+    { $match: { boardInfo: { $ne: [] } } },
+    {
+      $lookup: {
+        from: 'columns',
+        localField: 'columnId',
+        foreignField: '_id',
+        as: 'columnInfo',
+        pipeline: [{ $project: { _id: 1, title: 1 } }]
+      }
+    },
+    {
+      $addFields: {
+        boardTitle: { $arrayElemAt: ['$boardInfo.title', 0] },
+        columnTitle: { $arrayElemAt: ['$columnInfo.title', 0] }
+      }
+    },
+    { $project: { boardInfo: 0, columnInfo: 0 } },
+    { $sort: { dueDate: 1, createdAt: -1 } }
+  ]).toArray()
+}
+
 export const cardModel = {
   createNew,
   findOneById,
   countActiveByColumnId,
+  findArchivedByBoardId,
+  findMyCardsByUserId,
+  restoreCard,
+  deleteCardPermanently,
   CARD_COLLECTION_NAME,
   CARD_COLLECTION_SCHEMA,
   updatedCard,

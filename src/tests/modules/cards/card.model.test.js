@@ -173,7 +173,7 @@ describe('cardModel', () => {
 
       expect(mockCollection.findOneAndUpdate).toHaveBeenCalledWith(
         { _id: new ObjectId(cardId) },
-        { $set: { _destroy: true } },
+        { $set: { _destroy: true, updatedAt: expect.any(Number) } },
         { returnDocument: 'after' }
       )
       expect(res).toBeDefined()

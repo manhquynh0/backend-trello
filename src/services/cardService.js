@@ -189,6 +189,31 @@ const updatedCard = async (cardId, reqBody, cardCoverFile, attachmentsFiles, use
         message: `Đã đổi tiêu đề thẻ thành "${reqBody.title}"`
       })
     }
+    if (reqBody.priority !== undefined && reqBody.priority !== prevCard.priority) {
+      await cardModel.appendActivity(cardId, {
+        ...actor,
+        type: 'CARD_PRIORITY_UPDATED',
+        message: reqBody.priority
+          ? `Đã đặt độ ưu tiên ${reqBody.priority}`
+          : 'Đã gỡ độ ưu tiên'
+      })
+    }
+    if (reqBody.estimatedHours !== undefined && reqBody.estimatedHours !== prevCard.estimatedHours) {
+      await cardModel.appendActivity(cardId, {
+        ...actor,
+        type: 'CARD_ESTIMATE_UPDATED',
+        message: reqBody.estimatedHours !== null
+          ? `Đã ước tính ${reqBody.estimatedHours} giờ`
+          : 'Đã xóa ước tính giờ'
+      })
+    }
+    if (reqBody.customFields !== undefined) {
+      await cardModel.appendActivity(cardId, {
+        ...actor,
+        type: 'CARD_CUSTOM_FIELDS_UPDATED',
+        message: 'Đã cập nhật trường tùy chỉnh của thẻ'
+      })
+    }
     if (reqBody.checkList !== undefined) {
       shouldCheckChecklistAutomation = true
     }
@@ -285,6 +310,61 @@ const archivedCard = async (cardId, userInfor) => {
   }
   await Promise.all(tasks)
   return result
+}
+
+const getArchivedByBoard = async (boardId) => {
+  return await cardModel.findArchivedByBoardId(boardId)
+}
+
+const restoreCard = async (cardId, userInfor) => {
+  const existing = await cardModel.findOneById(cardId)
+  if (!existing || !existing._destroy) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Card Not Found!')
+  }
+  const column = existing.columnId ? await columnModel.findOneById(existing.columnId) : null
+  if (!column || column._destroy) {
+    throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Cột gốc không còn tồn tại để khôi phục thẻ!')
+  }
+  const currentCount = await cardModel.countActiveByColumnId(existing.columnId)
+  if (typeof currentCount === 'number' && currentCount >= MAX_CARDS_PER_COLUMN) {
+    throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, `Mỗi cột chỉ được tối đa ${MAX_CARDS_PER_COLUMN} thẻ!`)
+  }
+
+  const restored = await cardModel.restoreCard(cardId)
+  if (!restored) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Card Not Found!')
+  }
+  const nextOrderIds = (column.cardOrderIds || []).filter(id => id.toString() !== cardId.toString())
+  if (restored.isComplete) {
+    nextOrderIds.push(new ObjectId(cardId))
+  } else {
+    nextOrderIds.unshift(new ObjectId(cardId))
+  }
+  const actor = await buildActor(userInfor)
+  await Promise.all([
+    columnModel.updatedColumn(existing.columnId, { cardOrderIds: nextOrderIds, updatedAt: Date.now() }),
+    cardModel.appendActivity(cardId, {
+      ...actor,
+      type: 'CARD_RESTORED',
+      message: `Đã khôi phục thẻ về cột "${column.title}"`
+    }),
+    invalidateCardAndBoard(cardId, restored.boardId)
+  ])
+  return await cardModel.findOneById(cardId)
+}
+
+const deleteCardPermanently = async (cardId) => {
+  const existing = await cardModel.findOneById(cardId)
+  if (!existing || !existing._destroy) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Chỉ có thể xóa vĩnh viễn thẻ đã lưu trữ!')
+  }
+  await cardModel.deleteCardPermanently(cardId)
+  await invalidateCardAndBoard(cardId, existing.boardId)
+  return { deleted: true, _id: cardId }
+}
+
+const getMyCalendarCards = async (userId) => {
+  return await cardModel.findMyCardsByUserId(userId)
 }
 
 const createdChecklist = async (cardId, reqBody, userInfor) => {
@@ -413,6 +493,10 @@ export const cardService = {
   deleteAttachment,
   createdAttachment,
   archivedCard,
+  getArchivedByBoard,
+  restoreCard,
+  deleteCardPermanently,
+  getMyCalendarCards,
   createdChecklist,
   updatedChecklist,
   deletedChecklist,

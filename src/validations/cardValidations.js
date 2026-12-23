@@ -12,6 +12,16 @@ const createdNew = async (req, res, next) => {
     title: Joi.string().required().min(3).max(50).trim().strict(),
     description: Joi.string().optional(),
     isComplete: Joi.boolean().default(false),
+    priority: Joi.string().valid('P0', 'P1', 'P2', 'P3').allow(null).optional(),
+    estimatedHours: Joi.number().min(0).max(9999).allow(null).optional(),
+    customFields: Joi.array().items(
+      Joi.object({
+        _id: Joi.string().required(),
+        name: Joi.string().required().min(1).max(60).trim(),
+        type: Joi.string().valid('text', 'number', 'checkbox', 'date', 'url').default('text'),
+        value: Joi.any().allow(null)
+      })
+    ).optional(),
     createdAt: Joi.date().timestamp('javascript').default(Date.now),
     updatedAt: Joi.date().timestamp('javascript').default(null),
     _destroy: Joi.boolean().default(false)
@@ -35,6 +45,16 @@ const updated = async (req, res, next) => {
     title: Joi.string().min(3).max(50).trim().strict(),
     description: Joi.string().optional(),
     isComplete: Joi.boolean(),
+    priority: Joi.string().valid('P0', 'P1', 'P2', 'P3').allow(null),
+    estimatedHours: Joi.number().min(0).max(9999).allow(null),
+    customFields: Joi.array().items(
+      Joi.object({
+        _id: Joi.string().required(),
+        name: Joi.string().required().min(1).max(60).trim(),
+        type: Joi.string().valid('text', 'number', 'checkbox', 'date', 'url').default('text'),
+        value: Joi.any().allow(null)
+      })
+    ),
     createdAt: Joi.date().timestamp('javascript').default(Date.now),
     updatedAt: Joi.date().timestamp('javascript').default(null),
     _destroy: Joi.boolean().default(false)

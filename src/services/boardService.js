@@ -183,6 +183,7 @@ const filterCards = (cards, filters) => {
     if (search && !searchableText.includes(search)) return false
     if (filters.memberId && filters.memberId !== 'all' && !card.memberIds?.some(memberId => memberId.toString() === filters.memberId)) return false
     if (filters.labelId && filters.labelId !== 'all' && !card.labels?.some(label => label._id.toString() === filters.labelId && label.isActive !== false)) return false
+    if (filters.priority && filters.priority !== 'all' && card.priority !== filters.priority) return false
 
     const dueDate = card.dueDate ? new Date(card.dueDate) : null
     const dueDay = dueDate ? new Date(dueDate) : null

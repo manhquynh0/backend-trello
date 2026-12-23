@@ -26,6 +26,10 @@ Router.route('/')
     cardController.createdNew
   )
 
+// Đặt trước /:id để tránh route động nuốt mất 'my-calendar'
+Router.route('/my-calendar')
+  .get(authMiddleware.isAuthorized, cardController.getMyCalendarCards)
+
 Router.route('/:id')
   .get(authMiddleware.isAuthorized, verifyPermission([permission.VIEW_CARD]), cardController.getDetails)
   .put(
@@ -36,6 +40,12 @@ Router.route('/:id')
     cardController.updated
   )
   .patch(authMiddleware.isAuthorized, verifyPermission([permission.UPDATE_CARD]), cardController.archivedCard)
+
+Router.route('/:id/restore')
+  .patch(authMiddleware.isAuthorized, verifyPermission([permission.UPDATE_CARD]), cardController.restoreCard)
+
+Router.route('/:id/permanent')
+  .delete(authMiddleware.isAuthorized, verifyPermission([permission.UPDATE_CARD]), cardController.deleteCardPermanently)
 
 Router.route('/:id/attachments')
   .post(
