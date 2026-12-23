@@ -62,7 +62,7 @@ const moveCardToColumnBottom = async (cardId, columnId) => {
 /**
  * Rule #1: Vào cột X -> đánh dấu hoàn thành (isComplete: true) và đẩy xuống cuối cột
  */
-const onCardMovedToColumn = async (boardId, cardId, targetColumnId) => {
+const onCardMovedToColumn = async (boardId, cardId, targetColumnId, context = {}) => {
   try {
     if (!boardId || !cardId || !targetColumnId) return { applied: false }
     const rules = await automationModel.findActiveByTrigger(boardId, TRIGGER_TYPES.MOVE_TO_COLUMN)
@@ -72,21 +72,25 @@ const onCardMovedToColumn = async (boardId, cardId, targetColumnId) => {
     )
     if (matched.length === 0) return { applied: false }
 
-    const card = await cardModel.findOneById(cardId)
+    const card = context.card || await cardModel.findOneById(cardId)
     if (!card || card._destroy || card.isComplete) return { applied: false }
 
-    const targetCol = await columnModel.findOneById(targetColumnId)
-    await cardModel.updatedCard(cardId, { isComplete: true, updatedAt: Date.now() })
-    await moveCardToColumnBottom(cardId, targetColumnId)
-    await cardModel.appendActivity(cardId, {
-      type: 'AUTOMATION_EXECUTED',
-      message: `Tự động hóa "${matched[0].name}": đã đánh dấu hoàn thành khi vào cột "${targetCol?.title || ''}"`,
-      userDisplayName: 'Hệ thống tự động'
-    })
-    await automationModel.incrementRunCount(matched[0]._id)
-    await redisHelper.del(`card:${cardId}`)
-    await redisHelper.del(`board:${boardId}`)
-    return { applied: true, rule: matched[0] }
+    const targetCol = context.nextCol || await columnModel.findOneById(targetColumnId)
+    const [updatedCard] = await Promise.all([
+      cardModel.updatedCard(cardId, { isComplete: true, updatedAt: Date.now() }),
+      moveCardToColumnBottom(cardId, targetColumnId),
+      cardModel.appendActivity(cardId, {
+        type: 'AUTOMATION_EXECUTED',
+        message: `Tự động hóa "${matched[0].name}": đã đánh dấu hoàn thành khi vào cột "${targetCol?.title || ''}"`,
+        userDisplayName: 'Hệ thống tự động'
+      }),
+      automationModel.incrementRunCount(matched[0]._id)
+    ])
+    await Promise.all([
+      redisHelper.del(`card:${cardId}`),
+      redisHelper.del(`board:${boardId}`)
+    ])
+    return { applied: true, rule: matched[0], card: updatedCard || { ...card, isComplete: true } }
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('[Automation] onCardMovedToColumn error:', error.message)

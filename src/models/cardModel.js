@@ -122,15 +122,20 @@ const findOneById = async (id) => {
 }
 const updatedCard = async (cardId, updateData) => {
   try {
-    Object.keys(updateData).forEach(fieldName => {
+    const payload = { ...updateData }
+    Object.keys(payload).forEach(fieldName => {
       if (INVALID_UPDATE_FIELDS.includes(fieldName)) {
-        delete updateData[fieldName]
+        delete payload[fieldName]
       }
     })
+    // Luôn chuẩn hóa columnId về ObjectId để khớp kiểu dữ liệu khi lookup/query
+    if (payload.columnId && ObjectId.isValid(payload.columnId.toString())) {
+      payload.columnId = new ObjectId(payload.columnId.toString())
+    }
     const result = await GET_DB().collection(CARD_COLLECTION_NAME).findOneAndUpdate({
       _id: new ObjectId(cardId)
     }, {
-      $set: updateData
+      $set: payload
 
     }, {
       returnDocument: 'after'
@@ -464,9 +469,18 @@ const markReminderSent = async (cardId, dueDateSnapshot, milestoneField, sentAt)
   )
 }
 
+const countActiveByColumnId = async (columnId) => {
+  if (!columnId || !ObjectId.isValid(columnId.toString())) return 0
+  return await GET_DB().collection(CARD_COLLECTION_NAME).countDocuments({
+    columnId: new ObjectId(columnId.toString()),
+    _destroy: false
+  })
+}
+
 export const cardModel = {
   createNew,
   findOneById,
+  countActiveByColumnId,
   CARD_COLLECTION_NAME,
   CARD_COLLECTION_SCHEMA,
   updatedCard,

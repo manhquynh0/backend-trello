@@ -71,15 +71,24 @@ const pushCardOrderIds = async (card) => {
 }
 const updatedColumn = async (columnId, updateData) => {
   try {
-    Object.keys(updateData).forEach(field => {
+    const payload = { ...updateData }
+    Object.keys(payload).forEach(field => {
       if (INVALID_UPDATE_FIELDS.includes(field)) {
-        delete updateData[field]
+        delete payload[field]
       }
     })
+    // Chuẩn hóa & khử trùng cardOrderIds về ObjectId để tránh lẫn string/ObjectId
+    if (Array.isArray(payload.cardOrderIds)) {
+      const seen = new Set()
+      payload.cardOrderIds = payload.cardOrderIds
+        .map(id => id?.toString())
+        .filter(id => id && ObjectId.isValid(id) && !seen.has(id) && seen.add(id))
+        .map(id => new ObjectId(id))
+    }
     const result = await GET_DB().collection(COLUMN_COLLECTION_NAME).findOneAndUpdate({
       _id: new ObjectId(columnId)
     }, {
-      $set: updateData
+      $set: payload
 
     }, {
       returnDocument: 'after'

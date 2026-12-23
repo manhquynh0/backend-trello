@@ -31,7 +31,8 @@ jest.mock('~/models/columnModel', () => ({
 jest.mock('~/models/cardModel', () => ({
   cardModel: {
     updatedCard: jest.fn(),
-    appendActivity: jest.fn()
+    appendActivity: jest.fn(),
+    findOneById: jest.fn()
   }
 }))
 
@@ -153,7 +154,7 @@ describe('boardService', () => {
   describe('movingCard', () => {
     const boardId = 'board1'
 
-    it('should store drag data in Redis and trigger debounce sync to MongoDB', async () => {
+    it('should sync drag data synchronously to MongoDB and return automation result', async () => {
       const reqBody = {
         boardId,
         currentCardId: 'c1',
@@ -163,18 +164,25 @@ describe('boardService', () => {
         nextCardOrderIds: ['c1', 'c3']
       }
 
-      redisHelper.get.mockResolvedValue(reqBody)
+      const updatedCard = { _id: 'c1', columnId: 'col2', isComplete: true }
+      columnModel.findOneById.mockResolvedValue({ title: 'Col' })
       columnModel.updatedColumn.mockResolvedValue({})
-      cardModel.updatedCard.mockResolvedValue({})
+      cardModel.updatedCard.mockResolvedValue(updatedCard)
+      cardModel.appendActivity.mockResolvedValue({})
+      cardModel.findOneById.mockResolvedValue(updatedCard)
 
       const result = await boardService.movingCard(reqBody)
 
-      expect(redisHelper.set).toHaveBeenCalledWith(`drag:${boardId}`, reqBody, 60)
+      expect(columnModel.updatedColumn).toHaveBeenCalledWith('col1', { cardOrderIds: ['c2'] })
+      expect(columnModel.updatedColumn).toHaveBeenCalledWith('col2', { cardOrderIds: ['c1', 'c3'] })
+      expect(cardModel.updatedCard).toHaveBeenCalledWith('c1', { columnId: 'col2' })
       expect(redisHelper.del).toHaveBeenCalledWith(`board:${boardId}`)
-      expect(result).toEqual({ updateResult: 'Successfully' })
-
-      // Advance timers to trigger debounce setTimeout
-      jest.advanceTimersByTime(600)
+      expect(redisHelper.del).toHaveBeenCalledWith('card:c1')
+      expect(result).toEqual({
+        updateResult: 'Successfully',
+        automation: { applied: false },
+        card: updatedCard
+      })
     })
   })
 
